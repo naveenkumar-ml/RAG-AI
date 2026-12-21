@@ -4,10 +4,10 @@ A full-stack Retrieval-Augmented Generation (RAG) chatbot. Users can upload docu
 
 ## Demo and source
 
-- Frontend: https://industry-chatbot.vercel.app/
-- Backend: https://industry-chatbot.onrender.com
-- GitHub repository: https://github.com/naveenkumar-ml/RAG-AI
-- Original project: https://github.com/Samiran006/industry-chatbot
+- Frontend:
+- Backend: 
+- GitHub repository: 
+- Original project:
 
 ## What the application does
 
