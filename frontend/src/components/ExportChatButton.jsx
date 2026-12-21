@@ -23,7 +23,7 @@ export default function ExportChatButton({ messages }) {
     link.href = url;
 
     link.download =
-      "industry_ai_chat.txt";
+      "rag_ai_chat.txt";
 
     link.click();
 
@@ -33,15 +33,7 @@ export default function ExportChatButton({ messages }) {
   return (
     <button
       onClick={exportChat}
-      className="
-        bg-green-600
-        hover:bg-green-700
-        text-white
-        px-4
-        py-2
-        rounded-lg
-        transition
-      "
+      className="export-chat-button"
     >
       Export Chat
     </button>

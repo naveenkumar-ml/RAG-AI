@@ -15,6 +15,12 @@ export default function MessageBubble({ message, sender }) {
       .filter(Boolean);
   }
 
+  if (!isUser) {
+    answer = answer.replace(/<br\s*\/?>/gi, "\n");
+  }
+
+  const answerParts = answer.split(/(\*\*[^*\n]+\*\*)/g);
+
   const getSourceIcon = (source) => {
     if (
       source.startsWith("http://") ||
@@ -64,12 +70,18 @@ export default function MessageBubble({ message, sender }) {
       >
         {!isUser && (
           <div className="text-xs font-semibold text-blue-600 mb-2">
-            🤖 Industry AI
+            🤖 RAG AI
           </div>
         )}
 
         <div className="leading-relaxed">
-          {answer}
+          {answerParts.map((part, index) =>
+            part.startsWith("**") && part.endsWith("**") ? (
+              <strong key={index}>{part.slice(2, -2)}</strong>
+            ) : (
+              part
+            )
+          )}
         </div>
 
         {!isUser && sources.length > 0 && (

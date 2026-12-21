@@ -1,39 +1,60 @@
-import { useState } from "react";
-import { ToastContainer } from "react-toastify";
+import { useEffect, useState } from "react";
+import { toast, ToastContainer } from "react-toastify";
+import { FaRobot } from "react-icons/fa";
 import "react-toastify/dist/ReactToastify.css";
 import Sidebar from "./components/Sidebar";
 import ChatWindow from "./components/ChatWindow";
-import WebsiteInput from "./components/WebsiteInput";
+import { clearChatMemory } from "./services/api";
+import { clearStoredChatData } from "./utils/chatSessions";
 
 function App() {
 
   const [chatKey, setChatKey] = useState(0);
 
-  const clearChat = () => {
+  const resetBackendChat = () => {
+    clearChatMemory().catch((error) => {
+      console.error("Failed to clear backend chat history:", error);
+      toast.error("Could not clear previous chat history.");
+    });
+  };
 
-    localStorage.removeItem(
-      "chat_history"
-    );
+  useEffect(() => {
+    resetBackendChat();
+  }, []);
 
+  const clearChatView = () => {
+    clearStoredChatData();
     setChatKey((prev) => prev + 1);
   };
 
-  return (
-    <div className="flex h-screen">
+  const clearChat = () => {
+    clearChatView();
+    resetBackendChat();
+  };
 
+  return (
+    <div className="app-shell">
       <Sidebar
         clearChat={clearChat}
+        onWebsiteChanged={clearChatView}
       />
 
-      <div className="flex flex-col flex-1 p-4 gap-4">
+      <main className="workspace">
+        <header className="workspace-header">
+          <div className="breadcrumbs">
+            <strong>RAG AI</strong>
+          </div>
+          <div className="profile-badge" aria-hidden="true">
+            <FaRobot />
+          </div>
+        </header>
 
-        <WebsiteInput />
-
+        <section className="chat-stage">
         <ChatWindow
           key={chatKey}
         />
-
-      </div>
+        </section>
+      </main>
       <ToastContainer
         position="bottom-right"
         autoClose={3000}

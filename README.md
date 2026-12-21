@@ -1,397 +1,249 @@
-# Industry AI Chatbot
+# RAG AI Chatbot
 
-An AI-powered Retrieval-Augmented Generation (RAG) chatbot built using FastAPI, React, LangChain, FAISS, and Groq.
+A full-stack Retrieval-Augmented Generation (RAG) chatbot. Users can upload documents or index a website, then ask questions using a React chat interface. A FastAPI backend extracts and chunks content, stores embeddings in FAISS, retrieves relevant passages, and asks a Groq-hosted language model to answer from that context.
 
-The chatbot enables users to upload documents, ingest website content, and ask natural language questions. Using semantic search and Large Language Models (LLMs), it retrieves relevant information from a custom knowledge base and generates context-aware responses.
+## Demo and source
 
----
+- Frontend: https://industry-chatbot.vercel.app/
+- Backend: https://industry-chatbot.onrender.com
+- Upstream repository: https://github.com/Samiran006/industry-chatbot
 
-# Live Demo
+## What the application does
 
-### Frontend
+- Accepts PDF, DOCX, TXT, CSV, and JSON uploads.
+- Extracts webpage text from a submitted URL.
+- Searches indexed content using Gemini embeddings and FAISS.
+- Generates answers using Groq.
+- Shows answer sources and a confidence label.
+- Lets users list and remove uploaded documents.
+- Replaces the previously indexed website when a new website is added.
 
-https://industry-chatbot.vercel.app/
+## Important behavior and privacy
 
-### Backend
+### Data is cleared at every backend startup
 
-https://industry-chatbot.onrender.com
+The backend startup hook deletes every file under `knowledge_base/` and `vector_store/`, then clears backend chat memory. The folders remain, but the application starts with an empty knowledge base. This includes built-in files, uploaded documents, website content, and the FAISS index.
 
-### GitHub Repository
+This cleanup also runs on deployment restarts. When using Uvicorn's `--reload` option, code changes restart the backend and clear the data again. Re-upload or re-index content after each backend restart.
 
-https://github.com/Samiran006/industry-chatbot
+### Data is shared between users
 
----
+There is no authentication or per-user data separation. During one backend run, everyone using the same deployment shares its uploads, website index, and backend chat memory. The upload list and delete endpoints are also unauthenticated. Do not use a public deployment for private documents.
 
-# Features
-
-## AI & RAG
-
-* Retrieval-Augmented Generation (RAG)
-* LangChain Integration
-* Groq LLM Integration
-* Semantic Search
-* Context-Aware Question Answering
-* Source Attribution
-* Confidence Scoring
-
-## Knowledge Base
-
-* PDF Document Support
-* DOCX Document Support
-* TXT File Support
-* CSV File Support
-* JSON File Support
-* Website Content Ingestion
-* Dynamic Knowledge Base Updates
-
-## Vector Search
-
-* FAISS Vector Database
-* Efficient Similarity Search
-* Document Chunking
-* Embedding-Based Retrieval
-
-## Chat Experience
-
-* Conversation Memory
-* Context-Aware Responses
-* Suggested Questions
-* Auto Scrolling Chat Interface
-* Responsive User Interface
-
-## User Interface
-
-* Modern React Frontend
-* Drag-and-Drop File Upload
-* Toast Notifications
-* Clean Sidebar Navigation
-* Mobile-Friendly Design
-
----
-
-# Architecture
+## Architecture
 
 ```text
-User
- │
- ▼
-React Frontend (Vercel)
- │
- ▼
-FastAPI Backend (Render)
- │
- ├── Document Loader
- │
- ├── Website Ingestion
- │
- ├── FAISS Vector Store
- │
- ├── LangChain Retriever
- │
- └── Groq LLM
- │
- ▼
-Generated Response
+Browser
+  |
+  | React + Vite
+  | VITE_API_URL
+  v
+FastAPI backend
+  |
+  +-- Upload API ------> PDF / DOCX / TXT / CSV / JSON loaders
+  |
+  +-- Website API -----> requests + BeautifulSoup
+  |
+  +-- Text splitter ---> 500-character chunks, 50-character overlap
+  |
+  +-- Google Gemini embeddings
+  |
+  +-- FAISS vector index
+  |
+  +-- Retriever --------> top 5 similar chunks
+  |
+  +-- Groq chat model --> grounded answer, sources, confidence
 ```
 
----
+### Answer workflow
 
-# Screenshots
+1. The user uploads a document or submits a website URL.
+2. The backend extracts text and splits it into chunks.
+3. Google Gemini (`models/gemini-embedding-001`) creates embeddings for the chunks.
+4. The backend stores those embeddings and source metadata in FAISS.
+5. For a question, FAISS retrieves up to five similar chunks.
+6. The backend sends the question, retrieved context, and conversation context to Groq (`openai/gpt-oss-120b`).
+7. RAG AI returns an answer with source names and a confidence label.
 
-## Main Interface
+The system prompt asks RAG AI to prioritize retrieved context, avoid inventing facts, use bullets instead of tables, format headings in bold, and avoid HTML tags.
 
-![Main Interface](docs/screenshots/home.png)
-
-## Document Upload
-
-![Document Upload](docs/screenshots/upload.png)
-
-## Website Ingestion
-
-![Website Ingestion](docs/screenshots/website.png)
-
-## Chat Conversation
-
-![Chat Conversation](docs/screenshots/chat.png)
-
----
-
-# Tech Stack
-
-## Frontend
-
-* React
-* Vite
-* Tailwind CSS
-* Axios
-* React Toastify
-* React Dropzone
-* React Icons
-
-## Backend
-
-* FastAPI
-* Python
-* LangChain
-* FAISS
-* Groq
-* BeautifulSoup
-* PyPDF
-* Pandas
-
-## AI Stack
-
-* Retrieval-Augmented Generation (RAG)
-* Vector Embeddings
-* Semantic Search
-* Context Retrieval
-* Large Language Models
-
----
-
-# Project Structure
+## Project structure
 
 ```text
 industry-chatbot/
-
-├── backend/
-│   ├── api/
-│   ├── memory/
-│   ├── rag/
-│   ├── services/
-│   └── main.py
-│
-├── frontend/
-│   ├── src/
-│   ├── public/
-│   └── package.json
-│
-├── knowledge_base/
-│
-├── vector_store/
-│
-├── docs/
-│   └── screenshots/
-│
-├── requirements.txt
-├── .env.example
-├── .gitignore
-└── README.md
+|-- backend/
+|   |-- api/                 # Chat, upload, memory, and website routes
+|   |-- memory/              # In-process chat history
+|   |-- rag/                 # Loaders, chunking, embeddings, FAISS, retrieval
+|   |-- services/            # LLM and retrieval orchestration
+|   `-- main.py              # FastAPI app, CORS, startup data cleanup
+|-- frontend/
+|   |-- public/              # Logo and public assets
+|   |-- src/
+|   |   |-- components/      # Chat, sidebar, upload, website UI
+|   |   |-- services/        # Calls to the backend API
+|   |   `-- utils/
+|   `-- package.json
+|-- knowledge_base/          # Cleared at each backend startup
+|-- vector_store/            # FAISS files; cleared at each backend startup
+|-- tests/                   # Startup-cleanup and website-replacement tests
+|-- .env.example
+|-- render.yaml
+|-- requirements.txt
+|-- runtime.txt
+`-- README.md
 ```
 
----
+## Requirements
 
-# Installation
+- Python 3.11.11 is specified in `runtime.txt`.
+- Node.js and npm for the frontend.
+- A Groq API key for answer generation.
+- A Google API key for Gemini embeddings.
 
-## 1. Clone Repository
+## Local setup on Windows
 
-```bash
+Run the backend and frontend in separate PowerShell terminals.
+
+### 1. Get the project and create the Python environment
+
+Clone the repository, then create the Python environment from its root:
+
+```powershell
 git clone https://github.com/Samiran006/industry-chatbot.git
-cd industry-chatbot
+Set-Location industry-chatbot
+py -3.11 -m venv venv
+.\venv\Scripts\python.exe -m pip install --upgrade pip
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
----
+### 2. Configure API keys
 
-## 2. Backend Setup
+Copy the example environment file and edit it:
 
-Create a virtual environment:
-
-```bash
-python -m venv venv
+```powershell
+Copy-Item .env.example .env
+notepad .env
 ```
 
-Activate environment:
-
-### Windows
-
-```bash
-venv\Scripts\activate
-```
-
-Install dependencies:
-
-```bash
-pip install -r requirements.txt
-```
-
-Create a `.env` file:
+Set both values in `.env`:
 
 ```env
 GROQ_API_KEY=your_groq_api_key
 GOOGLE_API_KEY=your_google_api_key
 ```
 
-Run backend:
+Keep `.env` private. Do not commit API keys or put them in frontend code.
 
-```bash
-uvicorn backend.main:app --reload
+### 3. Start the backend
+
+From the project root:
+
+```powershell
+.\venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-Backend URL:
+Backend: `http://127.0.0.1:8000`
 
-```text
-http://127.0.0.1:8000
-```
+Interactive API documentation: `http://127.0.0.1:8000/docs`
 
-Swagger Documentation:
+Starting the backend clears the knowledge files and vector index as described above.
 
-```text
-http://127.0.0.1:8000/docs
-```
+### 4. Start the frontend
 
----
+In a second terminal:
 
-## 3. Frontend Setup
-
-Navigate to frontend:
-
-```bash
-cd frontend
-```
-
-Install dependencies:
-
-```bash
+```powershell
+Set-Location frontend
 npm install
+$env:VITE_API_URL = "http://127.0.0.1:8000"
+npm run dev -- --host 127.0.0.1 --port 5173
 ```
 
-Run frontend:
+Open `http://localhost:5173`.
 
-```bash
-npm run dev
+If `VITE_API_URL` is not set, the frontend defaults to `http://127.0.0.1:8000`. The frontend clears local chat storage when the page loads. A page reload does not delete server documents; a backend restart does.
+
+## Using the application
+
+1. Start the backend and frontend.
+2. Upload a PDF, DOCX, TXT, CSV, or JSON file, or add a website URL.
+3. Wait for the upload or indexing success message.
+4. Ask a question in the chat. Answers use the current indexed context when relevant.
+5. Use the document list to remove uploaded documents.
+6. Click **New chat** to clear the current chat history.
+
+Adding a website replaces the previously indexed website and clears chat context so answers do not rely on the old site. Uploaded documents and other non-website sources are preserved until the next backend restart.
+
+## Supported content and limitations
+
+- Supported document extensions: `.pdf`, `.docx`, `.txt`, `.csv`, and `.json`.
+- PDF processing extracts embedded text. Scanned or image-only PDFs are not OCR-processed and may have no indexable content.
+- Website loading fetches the submitted page and extracts its HTML text. Pages that require login or client-side JavaScript may not yield useful content.
+- The retriever returns up to five similar chunks; retrieval can miss information if the question or source content is ambiguous.
+- Documents and website content are not persistent across backend restarts by design.
+
+## API endpoints
+
+- `GET /` - backend status.
+- `GET /chat?query=...` - ask a question.
+- `POST /clear-chat` - clear backend chat history.
+- `POST /upload` - upload one file as multipart form field `file`.
+- `GET /uploads` - list uploaded document names and sizes.
+- `DELETE /uploads?filename=...` - remove an uploaded document.
+- `POST /ingest-website?url=...` - index a website, replacing the previous website.
+
+Example upload:
+
+```powershell
+curl.exe -F "file=@C:\path\to\document.pdf" http://127.0.0.1:8000/upload
 ```
 
-Frontend URL:
+## Configuration and deployment
 
-```text
-http://localhost:5173
+### Render backend
+
+The root `render.yaml` defines the backend service, installs `requirements.txt`, and starts Uvicorn using Render's `$PORT`. In the Render dashboard, set:
+
+- `GROQ_API_KEY`
+- `GOOGLE_API_KEY`
+
+The backend startup cleanup runs on Render starts and restarts, so uploaded and indexed content is removed whenever the service restarts.
+
+### Vercel frontend
+
+Configure the Vercel project with:
+
+- Root directory: `frontend`
+- Build command: `npm run build`
+- Output directory: `dist`
+- Environment variable: `VITE_API_URL` set to the deployed backend base URL, without a trailing slash
+
+The backend CORS allowlist is in `backend/main.py`. Add the exact Vercel deployment or custom-domain origin there before deploying from a different domain.
+
+### Public deployment warning
+
+This project currently has no login or per-user authorization. All visitors to the same deployment share the same backend data while it is running. They can see uploaded filenames, ask questions that may reveal document content, and call the unauthenticated delete endpoint. Startup cleanup limits persistence, but it does not provide user isolation.
+
+## Development checks
+
+From the project root:
+
+```powershell
+.\venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
----
+From the `frontend` directory:
 
-# API Endpoints
-
-## Chat
-
-```http
-GET /chat
+```powershell
+npm run lint
+npm run build
 ```
 
-## Upload Documents
+## Technology
 
-```http
-POST /upload
-```
-
-## Website Ingestion
-
-```http
-POST /ingest-website
-```
-
----
-
-# How It Works
-
-1. Upload documents or ingest website content.
-2. Documents are loaded and split into chunks.
-3. Embeddings are generated for each chunk.
-4. Embeddings are stored in FAISS.
-5. User submits a question.
-6. Relevant chunks are retrieved using semantic search.
-7. Retrieved context is passed to the Groq LLM.
-8. The model generates a context-aware answer.
-9. Sources and confidence information are returned to the user.
-
----
-
-# Project Highlights
-
-* Built an end-to-end AI chatbot using Retrieval-Augmented Generation (RAG).
-* Supports multiple document formats including PDF, DOCX, TXT, CSV, and JSON.
-* Implements semantic search using FAISS vector indexing.
-* Integrates Groq LLM for fast and accurate responses.
-* Supports website knowledge ingestion.
-* Fully deployed using Vercel and Render.
-* Designed with a scalable backend architecture.
-* Demonstrates practical implementation of Generative AI and LLM-powered applications.
-* Showcases real-world AI application development using modern tools and frameworks.
-
----
-
-# Deployment
-
-## Frontend
-
-* Vercel
-* https://industry-chatbot.vercel.app/
-
-## Backend
-
-* Render
-* https://industry-chatbot.onrender.com
-
-## Vector Database
-
-* FAISS
-
-## LLM Provider
-
-* Groq
-
----
-
-# Future Improvements
-
-* User Authentication
-* Multi-User Support
-* Persistent Database Storage
-* Qdrant Integration
-* Pinecone Integration
-* Docker Deployment
-* CI/CD Pipeline
-* Admin Dashboard
-* Conversation Analytics
-* Real-Time Streaming Responses
-* Feedback System
-
----
-
-# Author
-
-## Samiran Bangal
-
-### Aspiring AI Engineer | Machine Learning Engineer | Data Scientist
-
-Passionate about building AI-powered applications, Retrieval-Augmented Generation (RAG) systems, Large Language Model (LLM) integrations, and scalable full-stack solutions.
-
-### Areas of Interest
-
-* Artificial Intelligence
-* Machine Learning
-* Generative AI
-* Large Language Models (LLMs)
-* Retrieval-Augmented Generation (RAG)
-* Data Science
-* Natural Language Processing
-* Full Stack Development
-
-### Connect With Me
-
-LinkedIn
-
-https://www.linkedin.com/in/samiran-bangal
-
-GitHub
-
-https://github.com/Samiran006
-
-Project Demo
-
-https://industry-chatbot.vercel.app/
-
----
-
-# License
-
-This project is intended for educational, internship, portfolio, and learning purposes.
+- Frontend: React, Vite, Tailwind CSS, Axios, React Dropzone, React Toastify
+- Backend: FastAPI, Uvicorn, LangChain
+- Retrieval: Google Gemini embeddings, FAISS
+- Generation: Groq chat model
+- Document and web parsing: PyPDF, docx2txt, pandas, requests, BeautifulSoup

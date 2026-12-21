@@ -1,18 +1,56 @@
-import os
 import json
+import os
+
 import pandas as pd
-
-from langchain_core.documents import Document
-
 from langchain_community.document_loaders import (
+    Docx2txtLoader,
     PyPDFLoader,
     TextLoader,
-    Docx2txtLoader
 )
+from langchain_core.documents import Document
+
+
+SUPPORTED_EXTENSIONS = {".pdf", ".txt", ".docx", ".json", ".csv"}
+
+
+def load_document_file(file_path, uploaded=False):
+    extension = os.path.splitext(file_path)[1].lower()
+
+    if extension == ".pdf":
+        documents = PyPDFLoader(file_path).load()
+    elif extension == ".txt":
+        documents = TextLoader(file_path).load()
+    elif extension == ".docx":
+        documents = Docx2txtLoader(file_path).load()
+    elif extension == ".json":
+        with open(file_path, "r", encoding="utf-8") as file:
+            data = json.load(file)
+        documents = [
+            Document(
+                page_content=json.dumps(data, indent=2),
+                metadata={},
+            )
+        ]
+    elif extension == ".csv":
+        dataframe = pd.read_csv(file_path)
+        documents = [
+            Document(
+                page_content=dataframe.to_string(),
+                metadata={},
+            )
+        ]
+    else:
+        return []
+
+    for document in documents:
+        document.metadata["source"] = os.path.basename(file_path)
+        if uploaded:
+            document.metadata["uploaded"] = True
+
+    return documents
 
 
 def load_all_documents():
-
     documents = []
 
     folders = {
@@ -20,134 +58,35 @@ def load_all_documents():
         "txt": "knowledge_base/txt",
         "docx": "knowledge_base/docx",
         "jsons": "knowledge_base/jsons",
-        "csvs": "knowledge_base/csvs"
+        "csvs": "knowledge_base/csvs",
+        "uploads": "knowledge_base/uploads",
     }
 
-    # ==========================
-    # PDF FILES
-    # ==========================
+    for folder in folders.values():
+        os.makedirs(folder, exist_ok=True)
 
-    for file in os.listdir(folders["pdfs"]):
+    for category, folder in folders.items():
+        for filename in sorted(os.listdir(folder)):
+            file_path = os.path.join(folder, filename)
+            extension = os.path.splitext(filename)[1].lower()
 
-        if file.endswith(".pdf"):
+            if (
+                not os.path.isfile(file_path)
+                or extension not in SUPPORTED_EXTENSIONS
+            ):
+                continue
 
-            loader = PyPDFLoader(
-                os.path.join(
-                    folders["pdfs"],
-                    file
-                )
-            )
-
-            docs = loader.load()
-
-            for doc in docs:
-                doc.metadata["source"] = file
-
-            documents.extend(docs)
-
-    # ==========================
-    # TXT FILES
-    # ==========================
-
-    for file in os.listdir(folders["txt"]):
-
-        if file.endswith(".txt"):
-
-            loader = TextLoader(
-                os.path.join(
-                    folders["txt"],
-                    file
-                )
-            )
-
-            docs = loader.load()
-
-            for doc in docs:
-                doc.metadata["source"] = file
-
-            documents.extend(docs)
-
-    # ==========================
-    # DOCX FILES
-    # ==========================
-
-    for file in os.listdir(folders["docx"]):
-
-        if file.endswith(".docx"):
-
-            loader = Docx2txtLoader(
-                os.path.join(
-                    folders["docx"],
-                    file
-                )
-            )
-
-            docs = loader.load()
-
-            for doc in docs:
-                doc.metadata["source"] = file
-
-            documents.extend(docs)
-
-    # ==========================
-    # JSON FILES
-    # ==========================
-
-    for file in os.listdir(folders["jsons"]):
-
-        if file.endswith(".json"):
-
-            with open(
-                os.path.join(
-                    folders["jsons"],
-                    file
-                ),
-                "r",
-                encoding="utf-8"
-            ) as f:
-
-                data = json.load(f)
-
-                documents.append(
-                    Document(
-                        page_content=json.dumps(
-                            data,
-                            indent=2
-                        ),
-                        metadata={
-                            "source": file
-                        }
-                    )
-                )
-
-    # ==========================
-    # CSV FILES
-    # ==========================
-
-    for file in os.listdir(folders["csvs"]):
-
-        if file.endswith(".csv"):
-
-            df = pd.read_csv(
-                os.path.join(
-                    folders["csvs"],
-                    file
-                )
-            )
-
-            documents.append(
-                Document(
-                    page_content=df.to_string(),
-                    metadata={
-                        "source": file
-                    }
+            documents.extend(
+                load_document_file(
+                    file_path,
+                    uploaded=category in {"docx", "uploads"},
                 )
             )
 
     print("\n========== DOCUMENTS LOADED ==========")
 
-    for doc in documents:
-        print(doc.metadata)
+    for document in documents:
+        print(document.metadata)
 
     print("======================================\n")
 

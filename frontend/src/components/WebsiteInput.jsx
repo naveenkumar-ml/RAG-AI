@@ -1,14 +1,16 @@
 import { useState } from "react";
 import { ingestWebsite } from "../services/websiteApi";
 import { toast } from "react-toastify";
-function WebsiteInput() {
+function WebsiteInput({ onWebsiteChanged }) {
   const [url, setUrl] = useState("");
   const [status, setStatus] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleSubmit = async () => {
-    if (!url.trim()) return;
+    if (!url.trim() || isSubmitting) return;
 
     try {
+      setIsSubmitting(true);
       setStatus("Indexing website...");
 
       const result = await ingestWebsite(url);
@@ -17,30 +19,39 @@ function WebsiteInput() {
       setStatus(result.message);
 
       setUrl("");
+      onWebsiteChanged();
     } catch (error) {
       toast.error("Failed to index website");
       setStatus("Failed to index website");
       console.error(error);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="website-box">
-      <input
-        type="text"
-        placeholder="https://example.com"
-        value={url}
-        onChange={(e) => setUrl(e.target.value)}
-      />
-
-      <button onClick={handleSubmit}>
-        Add Website
-      </button>
-
+    <section className="website-ingest">
+      <h3>Add a website</h3>
+      <div className="website-box">
+        <input
+          type="url"
+          placeholder="https://example.com"
+          value={url}
+          onChange={(event) => setUrl(event.target.value)}
+          aria-label="Website URL"
+        />
+        <button
+          onClick={handleSubmit}
+          disabled={!url.trim() || isSubmitting}
+          type="button"
+        >
+          {isSubmitting ? "Adding..." : "Add website"}
+        </button>
+      </div>
       {status && (
-        <p>{status}</p>
+        <p className="website-status">{status}</p>
       )}
-    </div>
+    </section>
   );
 }
 

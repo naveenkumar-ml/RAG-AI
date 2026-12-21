@@ -1,9 +1,52 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { FaTrash } from "react-icons/fa";
 import { useDropzone } from "react-dropzone";
 import { toast } from "react-toastify";
+import {
+  listUploadedDocuments,
+  removeUploadedDocument,
+  uploadDocument,
+} from "../services/api";
 
 export default function UploadPanel() {
   const [status, setStatus] = useState("");
+  const [documents, setDocuments] = useState([]);
+  const [isLoadingDocuments, setIsLoadingDocuments] = useState(true);
+  const [deletingFilename, setDeletingFilename] = useState("");
+
+  const refreshDocuments = useCallback(async () => {
+    try {
+      setDocuments(await listUploadedDocuments());
+    } catch (error) {
+      console.error("Could not load uploaded documents:", error);
+      toast.error("Could not load uploaded documents.");
+    } finally {
+      setIsLoadingDocuments(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+    listUploadedDocuments()
+      .then((files) => {
+        if (isMounted) {
+          setDocuments(files);
+        }
+      })
+      .catch((error) => {
+        console.error("Could not load uploaded documents:", error);
+        toast.error("Could not load uploaded documents.");
+      })
+      .finally(() => {
+        if (isMounted) {
+          setIsLoadingDocuments(false);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const onDrop = useCallback(async (acceptedFiles) => {
     if (!acceptedFiles || acceptedFiles.length === 0) {
@@ -12,33 +55,44 @@ export default function UploadPanel() {
 
     const file = acceptedFiles[0];
 
-    const formData = new FormData();
-    formData.append("file", file);
-
     try {
       setStatus("Uploading and indexing...");
-
-      const response = await fetch(
-        "https://industry-chatbot.onrender.com/upload",
-        {
-          method: "POST",
-          body: formData,
-        }
-      );
-
-      const data = await response.json();
-
-      toast.success(data.message);
-
-      setStatus(data.message);
+      const result = await uploadDocument(file);
+      toast.success(result.message);
+      setStatus(result.message);
+      await refreshDocuments();
     } catch (error) {
-      console.error("Upload Error:", error);
-
-      toast.error("Upload failed");
-
-      setStatus("Upload failed");
+      console.error("Upload error:", error);
+      const message =
+        error.response?.data?.detail || "Upload failed.";
+      toast.error(message);
+      setStatus(`Upload failed: ${message}`);
     }
-  }, []);
+  }, [refreshDocuments]);
+
+  const removeDocument = async (filename) => {
+    const confirmed = window.confirm(
+      `Remove "${filename}" from the knowledge base?`,
+    );
+    if (!confirmed) {
+      return;
+    }
+
+    try {
+      setDeletingFilename(filename);
+      const result = await removeUploadedDocument(filename);
+      toast.success(result.message);
+      setStatus("");
+      await refreshDocuments();
+    } catch (error) {
+      console.error("Could not remove uploaded document:", error);
+      const message =
+        error.response?.data?.detail || "Could not remove the document.";
+      toast.error(message);
+    } finally {
+      setDeletingFilename("");
+    }
+  };
 
   const {
     getRootProps,
@@ -47,65 +101,73 @@ export default function UploadPanel() {
   } = useDropzone({
     onDrop,
     multiple: false,
+    accept: {
+      "application/pdf": [".pdf"],
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"],
+      "text/plain": [".txt"],
+      "text/csv": [".csv"],
+      "application/json": [".json"],
+    },
   });
 
   return (
-    <div className="w-full">
+    <div className="upload-panel">
       <div
         {...getRootProps()}
-        className={`
-          border-2
-          border-dashed
-          rounded-xl
-          p-5
-          text-center
-          cursor-pointer
-          transition-all
-          duration-200
-          ${
-            isDragActive
-              ? "border-blue-500 bg-slate-700"
-              : "border-slate-600 bg-slate-800 hover:bg-slate-700"
-          }
-        `}
+        className={`upload-dropzone ${isDragActive ? "is-dragging" : ""}`}
       >
         <input {...getInputProps()} />
-
-        <div className="text-4xl mb-3">
-          📁
-        </div>
-
-        <p className="font-semibold text-slate-200">
-          Drag & Drop File Here
-        </p>
-
-        <p className="text-sm text-slate-400 mt-1">
-          or click to browse
-        </p>
-
-        <p className="text-xs text-slate-500 mt-2">
-          PDF • DOCX • TXT • CSV • JSON
-        </p>
+        <div className="upload-icon">📁</div>
+        <p className="upload-title">Upload a document</p>
+        <p className="upload-help">Drop here or browse</p>
+        <p className="upload-formats">PDF · DOCX · TXT · CSV · JSON</p>
       </div>
 
       {status && (
         <div
-          className={`
-            mt-3
-            text-sm
-            px-3
-            py-2
-            rounded-lg
-            ${
-              status.toLowerCase().includes("failed")
-                ? "bg-red-900 text-red-200"
-                : "bg-green-900 text-green-200"
-            }
-          `}
+          className={`upload-status ${
+            status.toLowerCase().includes("failed") ? "is-error" : ""
+          }`}
         >
           {status}
         </div>
       )}
+
+      <div className="uploaded-documents">
+        <div className="uploaded-documents-heading">
+          <span>Uploaded documents</span>
+          {!isLoadingDocuments && <span>{documents.length}</span>}
+        </div>
+
+        {isLoadingDocuments ? (
+          <p className="uploaded-documents-empty">Loading documents...</p>
+        ) : documents.length === 0 ? (
+          <p className="uploaded-documents-empty">No uploaded documents yet.</p>
+        ) : (
+          <ul className="uploaded-documents-list">
+            {documents.map((document) => (
+              <li key={document.name} className="uploaded-document">
+                <span className="uploaded-document-icon" aria-hidden="true">
+                  📄
+                </span>
+                <span className="uploaded-document-name" title={document.name}>
+                  {document.name}
+                </span>
+                <button
+                  type="button"
+                  className="remove-upload-button"
+                  onClick={() => removeDocument(document.name)}
+                  disabled={deletingFilename === document.name}
+                  aria-label={`Remove ${document.name}`}
+                  title={`Remove ${document.name}`}
+                >
+                  <FaTrash aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }

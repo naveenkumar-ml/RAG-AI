@@ -29,3 +29,8 @@ def get_retriever():
             "k": 5
         }
     )
+
+
+def reset_retriever():
+    global _db
+    _db = None
