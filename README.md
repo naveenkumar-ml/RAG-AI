@@ -6,7 +6,8 @@ A full-stack Retrieval-Augmented Generation (RAG) chatbot. Users can upload docu
 
 - Frontend: https://industry-chatbot.vercel.app/
 - Backend: https://industry-chatbot.onrender.com
-- Upstream repository: https://github.com/Samiran006/industry-chatbot
+- GitHub repository: https://github.com/naveenkumar-ml/RAG-AI
+- Original project: https://github.com/Samiran006/industry-chatbot
 
 ## What the application does
 
@@ -77,12 +78,18 @@ industry-chatbot/
 |   |-- rag/                 # Loaders, chunking, embeddings, FAISS, retrieval
 |   |-- services/            # LLM and retrieval orchestration
 |   `-- main.py              # FastAPI app, CORS, startup data cleanup
+|-- Dockerfile               # Backend image
+|-- docker-compose.yml       # Local backend + frontend services
+|-- .dockerignore            # Files excluded from the backend build context
 |-- frontend/
 |   |-- public/              # Logo and public assets
 |   |-- src/
 |   |   |-- components/      # Chat, sidebar, upload, website UI
 |   |   |-- services/        # Calls to the backend API
 |   |   `-- utils/
+|   |-- Dockerfile           # Frontend build and Nginx image
+|   |-- .dockerignore
+|   `-- nginx.conf           # Frontend static hosting and SPA fallback
 |   `-- package.json
 |-- knowledge_base/          # Cleared at each backend startup
 |-- vector_store/            # FAISS files; cleared at each backend startup
@@ -96,10 +103,39 @@ industry-chatbot/
 
 ## Requirements
 
-- Python 3.11.11 is specified in `runtime.txt`.
-- Node.js and npm for the frontend.
+- To run with Docker: Docker Desktop (or Docker Engine with the Compose plugin).
+- To run without Docker: Python 3.11.11, Node.js, and npm.
 - A Groq API key for answer generation.
 - A Google API key for Gemini embeddings.
+
+## Run with Docker
+
+Docker runs the backend and frontend in separate containers. Python and Node.js do not need to be installed on the host machine.
+
+1. Install and start Docker Desktop (or Docker Engine with Docker Compose).
+2. From the project root, create the environment file and add your API keys:
+
+   ```powershell
+   Copy-Item .env.example .env
+   notepad .env
+   ```
+
+   Set `GROQ_API_KEY` and `GOOGLE_API_KEY` in `.env`. Keep this file private; it is excluded from the Docker build context and Git.
+
+3. Build and start the application:
+
+   ```powershell
+   docker compose up --build
+   ```
+
+4. Open `http://localhost:5173`. The backend API is available at `http://127.0.0.1:8000`.
+5. Press `Ctrl+C` to stop the services. To remove the stopped containers, run `docker compose down`.
+
+The Compose ports are `5173` and `8000`. If the app is already running directly on your computer, stop those local backend and frontend processes before starting Docker.
+
+The containers bind to the local machine only. The frontend image uses Node.js to build the static site and Nginx to serve it; the backend image uses Python 3.11.11. Backend startup still clears files under `knowledge_base/` and `vector_store/`, including when the container starts or restarts.
+
+The Docker Compose setup is intended for local use. It does not add authentication or per-user data isolation.
 
 ## Local setup on Windows
 
@@ -110,8 +146,8 @@ Run the backend and frontend in separate PowerShell terminals.
 Clone the repository, then create the Python environment from its root:
 
 ```powershell
-git clone https://github.com/Samiran006/industry-chatbot.git
-Set-Location industry-chatbot
+git clone https://github.com/naveenkumar-ml/RAG-AI.git
+Set-Location RAG-AI
 py -3.11 -m venv venv
 .\venv\Scripts\python.exe -m pip install --upgrade pip
 .\venv\Scripts\python.exe -m pip install -r requirements.txt
